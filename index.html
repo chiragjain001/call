@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hackathon Demo - Video Call</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2.5rem;
+            font-weight: 300;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 40px;
+            font-size: 1.1rem;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .role-button {
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            min-width: 150px;
+        }
+
+        .doctor-btn {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white;
+            box-shadow: 0 5px 15px rgba(76, 175, 80, 0.3);
+        }
+
+        .doctor-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(76, 175, 80, 0.4);
+        }
+
+        .patient-btn {
+            background: linear-gradient(45deg, #2196F3, #1976D2);
+            color: white;
+            box-shadow: 0 5px 15px rgba(33, 150, 243, 0.3);
+        }
+
+        .patient-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(33, 150, 243, 0.4);
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .jitsi-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1000;
+            background: #000;
+        }
+
+        #jitsiMeet {
+            width: 100%;
+            height: 100%;
+        }
+
+        .back-button {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1001;
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.9);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s ease;
+        }
+
+        .back-button:hover {
+            background: rgba(255, 255, 255, 1);
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 1.2rem;
+            text-align: center;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 2s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                margin: 20px;
+                padding: 30px 20px;
+            }
+
+            h1 {
+                font-size: 2rem;
+            }
+
+            .button-group {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .role-button {
+                width: 100%;
+                max-width: 250px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Main selection interface -->
+    <div id="mainContainer" class="container">
+        <h1>🏥 Telemedicine Demo</h1>
+        <p class="subtitle">Choose your role to join the video consultation</p>
+        
+        <div class="button-group">
+            <button class="role-button doctor-btn" onclick="joinAsDoctor()">
+                👨‍⚕️ Join as Doctor
+            </button>
+            <button class="role-button patient-btn" onclick="joinAsPatient()">
+                👤 Join as Patient
+            </button>
+        </div>
+    </div>
+
+    <!-- Jitsi Meet container (initially hidden) -->
+    <div id="jitsiContainer" class="jitsi-container hidden">
+        <button class="back-button" onclick="goBack()">← Back to Menu</button>
+        <div class="loading" id="loadingIndicator">
+            <div class="spinner"></div>
+            <p>Connecting to video call...</p>
+        </div>
+        <div id="jitsiMeet"></div>
+    </div>
+
+    <!-- Load Jitsi Meet External API -->
+    <script src="https://meet.jit.si/external_api.js"></script>
+
+    <script>
+        // Configuration - Change these values to customize your demo
+        const ROOM_NAME = 'HackathonDemoRoom123'; // Change this to your desired room name
+        const JITSI_DOMAIN = 'meet.jit.si'; // You can change this to your own Jitsi server if needed
+        
+        // Display names for each role - customize these as needed
+        const DOCTOR_NAME = 'Dr. Smith';
+        const PATIENT_NAME = 'Patient';
+
+        // Global variable to store the Jitsi API instance
+        let jitsiApi = null;
+
+        function joinAsDoctor() {
+            // Join the video call with Doctor role
+            joinVideoCall(DOCTOR_NAME);
+        }
+
+        function joinAsPatient() {
+            // Join the video call with Patient role
+            joinVideoCall(PATIENT_NAME);
+        }
+
+        function joinVideoCall(displayName) {
+            // Hide the main container
+            document.getElementById('mainContainer').classList.add('hidden');
+            
+            // Show the Jitsi container with loading indicator
+            const jitsiContainer = document.getElementById('jitsiContainer');
+            jitsiContainer.classList.remove('hidden');
+            
+            // Show loading indicator
+            document.getElementById('loadingIndicator').style.display = 'block';
+            
+            // Configure Jitsi Meet options
+            const options = {
+                roomName: ROOM_NAME,
+                width: '100%',
+                height: '100%',
+                parentNode: document.querySelector('#jitsiMeet'),
+                
+                // User information
+                userInfo: {
+                    displayName: displayName
+                },
+                
+                // Configuration overrides for better experience
+                configOverwrite: {
+                    startWithAudioMuted: false,
+                    startWithVideoMuted: false,
+                    prejoinPageEnabled: false, // Skip prejoin page for faster demo
+                    disableDeepLinking: true,
+                    
+                    // Toolbar configuration - customize as needed
+                    toolbarButtons: [
+                        'microphone', 'camera', 'closedcaptions', 'desktop',
+                        'chat', 'recording', 'raisehand', 'participants-pane',
+                        'settings', 'hangup'
+                    ],
+                    
+                    // Additional settings for better demo experience
+                    enableWelcomePage: false,
+                    enableClosePage: false
+                },
+                
+                // Interface configuration
+                interfaceConfigOverwrite: {
+                    SHOW_JITSI_WATERMARK: false,
+                    SHOW_WATERMARK_FOR_GUESTS: false,
+                    DEFAULT_BACKGROUND: '#474747',
+                    DISABLE_PRESENCE_STATUS: false,
+                    DISABLE_JOIN_LEAVE_NOTIFICATIONS: false
+                }
+            };
+            
+            // Create the Jitsi Meet API instance
+            try {
+                jitsiApi = new JitsiMeetExternalAPI(JITSI_DOMAIN, options);
+                
+                // Event listeners
+                jitsiApi.addEventListener('videoConferenceJoined', function(event) {
+                    console.log(`${displayName} successfully joined the meeting`);
+                    // Hide loading indicator once joined
+                    document.getElementById('loadingIndicator').style.display = 'none';
+                });
+                
+                jitsiApi.addEventListener('videoConferenceLeft', function(event) {
+                    console.log(`${displayName} left the meeting`);
+                    goBack();
+                });
+                
+                jitsiApi.addEventListener('readyToClose', function(event) {
+                    console.log('Ready to close');
+                    goBack();
+                });
+                
+                // Handle any errors
+                jitsiApi.addEventListener('error', function(error) {
+                    console.error('Jitsi Meet error:', error);
+                    alert('Failed to connect to video call. Please try again.');
+                    goBack();
+                });
+                
+            } catch (error) {
+                console.error('Failed to initialize Jitsi Meet:', error);
+                alert('Failed to initialize video call. Please check your internet connection and try again.');
+                goBack();
+            }
+        }
+
+        function goBack() {
+            // Dispose of the Jitsi API instance
+            if (jitsiApi) {
+                jitsiApi.dispose();
+                jitsiApi = null;
+            }
+            
+            // Hide Jitsi container
+            document.getElementById('jitsiContainer').classList.add('hidden');
+            
+            // Clear the Jitsi Meet container
+            document.getElementById('jitsiMeet').innerHTML = '';
+            
+            // Show main container
+            document.getElementById('mainContainer').classList.remove('hidden');
+        }
+
+        // Handle browser back button and page unload
+        window.addEventListener('beforeunload', function(e) {
+            if (jitsiApi) {
+                jitsiApi.dispose();
+            }
+        });
+
+        // Handle escape key to go back
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                const jitsiContainer = document.getElementById('jitsiContainer');
+                if (!jitsiContainer.classList.contains('hidden')) {
+                    goBack();
+                }
+            }
+        });
+
+        // Additional utility functions for advanced customization
+        
+        // Function to customize toolbar buttons (uncomment and modify as needed)
+        /*
+        function customizeToolbar() {
+            const customButtons = [
+                'microphone', 'camera', 'desktop', 'chat', 'hangup'
+            ];
+            // You can modify the options.configOverwrite.toolbarButtons array above
+        }
+        */
+        
+        // Function to set custom background (requires Jitsi Meet Pro features)
+        /*
+        function setCustomBackground(imageUrl) {
+            if (jitsiApi) {
+                jitsiApi.executeCommand('setVideoBackgroundBlur', false);
+                jitsiApi.executeCommand('setVideoBackground', { url: imageUrl });
+            }
+        }
+        */
+        
+        // Function to mute/unmute participants (requires moderator privileges)
+        /*
+        function toggleMute() {
+            if (jitsiApi) {
+                jitsiApi.executeCommand('toggleAudio');
+            }
+        }
+        */
+    </script>
+</body>
+</html>
